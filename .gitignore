@@ -1,0 +1,19 @@
+# Secrets: never commit these (each folder has a .env.example to copy instead)
+.env
+.env.local
+
+# Saved conversations and preferences (customer data): never commit
+memory.db
+memory.db-*
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node / Next.js (frontend/.gitignore has the full list)
+node_modules/
+.next/
+
+# macOS
+.DS_Store
