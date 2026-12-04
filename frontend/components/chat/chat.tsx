@@ -45,6 +45,25 @@ export function Chat() {
   return <ChatApp />;
 }
 
+const FORGOTTEN_NOTICE =
+  "The assistant no longer remembers the messages above (its saved memory was cleared). " +
+  "Verify again to see your purchases, or start a new session.";
+
+/**
+ * The backend has no history for this conversation, but the browser still
+ * shows old messages: add a notice under them. It is saved with the chat, so
+ * it stays at this point even after the conversation continues.
+ * Only added when there was a real answer (the backend did remember once),
+ * and never twice in a row.
+ */
+function addForgottenNotice(messages: Message[]): Message[] {
+  const hadAnswer = messages.some((m) => m.role === "assistant" && !m.error);
+  const lastAnswerIndex = messages.findLastIndex((m) => m.role === "assistant" && !m.error);
+  const lastNoticeIndex = messages.findLastIndex((m) => m.role === "notice");
+  if (!hadAnswer || lastNoticeIndex > lastAnswerIndex) return messages; // nothing new to warn about
+  return [...messages, { id: newId(), role: "notice", content: FORGOTTEN_NOTICE }];
+}
+
 /** Holds the current conversation ID and swaps it for "New session". */
 function ChatApp() {
   const [threadId, setThreadId] = useState(loadThreadId);
@@ -111,6 +130,7 @@ function Conversation({ threadId, onNewSession }: ConversationProps) {
         if (cancelled) return;
         setSession(info);
         setSessionFailed(false);
+        if (!info.known) setMessages(addForgottenNotice);
       })
       .catch(() => {
         if (!cancelled) setSessionFailed(true);

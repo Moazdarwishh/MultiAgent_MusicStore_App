@@ -64,6 +64,10 @@ class SessionInfo(BaseModel):
     """Everything the sidebar shows, from GET /api/session/{thread_id}."""
 
     thread_id: str
+    # False when the server has no saved history for this conversation (for
+    # example memory.db was deleted). The browser may still show old messages
+    # then, and uses this to warn that the assistant no longer remembers them.
+    known: bool
     verified: bool
     customer_id: Optional[int] = None
     preferences: Preferences

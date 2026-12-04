@@ -4,7 +4,7 @@
 // A component is a function that takes "props" (its inputs) and returns what
 // to draw. The HTML-like syntax is called JSX; `className` is HTML's `class`.
 
-import { CircleAlert, Music2, RotateCcw } from "lucide-react";
+import { CircleAlert, Info, Music2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types";
@@ -17,6 +17,7 @@ type Props = {
 };
 
 export function ChatMessage({ message, onRetry }: Props) {
+  if (message.role === "notice") return <Notice text={message.content} />;
   const isUser = message.role === "user";
 
   return (
@@ -49,6 +50,20 @@ export function ChatMessage({ message, onRetry }: Props) {
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A line from the app itself, between two rules, e.g. after a memory loss. */
+function Notice({ text }: { text: string }) {
+  return (
+    <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground" role="note">
+      <div className="h-px flex-1 bg-border" />
+      <p className="flex max-w-md items-start gap-1.5 text-center leading-relaxed">
+        <Info className="mt-px size-3.5 shrink-0" />
+        <span>{text}</span>
+      </p>
+      <div className="h-px flex-1 bg-border" />
     </div>
   );
 }

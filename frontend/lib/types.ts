@@ -37,6 +37,7 @@ export type ChatResponse = {
 /** What the sidebar shows. Mirrors SessionInfo. */
 export type SessionInfo = {
   thread_id: string;
+  known: boolean; // false = the backend has no saved history for this conversation
   verified: boolean;
   customer_id: number | null;
   preferences: Preferences;
@@ -58,7 +59,9 @@ export type ResetResponse = {
 /** One bubble in the chat. Not sent to the backend. */
 export type Message = {
   id: string;
-  role: "user" | "assistant";
+  // "notice": a line from the app itself, not a chat bubble (e.g. "the assistant
+  // no longer remembers the messages above"). Never sent to the backend.
+  role: "user" | "assistant" | "notice";
   content: string;
   error?: boolean; // true when this bubble reports a failure instead of an answer
   details?: AnswerDetails; // only on assistant answers; shown under "How I answered"

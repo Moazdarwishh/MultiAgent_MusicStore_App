@@ -82,6 +82,7 @@ def get_session(thread_id: str) -> SessionInfo:
 
     return SessionInfo(
         thread_id=thread_id,
+        known=bool(state.get("messages")),  # any saved messages = we remember it
         verified=verified,
         customer_id=customer_id,
         preferences=Preferences(
