@@ -126,6 +126,26 @@ The API documentation, where you can try every endpoint, is at
 `chinook.db` is included. If it is missing, the backend downloads the official
 Chinook SQL script and builds it on first start.
 
+<details>
+<summary>Running the backend in Docker (as in production)</summary>
+
+`backend/Dockerfile` builds the backend into an image that runs the same on any
+machine; hosting services such as Render use it to deploy. With
+[Docker](https://www.docker.com/products/docker-desktop/) installed:
+
+```bash
+cd backend
+docker build -t music-store-api .
+docker run --rm --env-file .env -p 8000:8000 music-store-api
+```
+
+It starts uvicorn in production mode: no `--reload`, listening on the port in
+`$PORT` (8000 if unset), and reading visitors' real IP addresses from the
+host's proxy headers for rate limiting. `.env` is passed in when the container
+starts and is never copied into the image (see `backend/.dockerignore`).
+
+</details>
+
 ---
 
 ## 📁 Project structure
@@ -139,6 +159,7 @@ Chinook SQL script and builds it on first start.
 │   └── Music_Store_System.ipynb  # the notebook version of the project
 │
 ├── backend/
+│   ├── Dockerfile            # production image (used by Render)
 │   ├── requirements.txt
 │   ├── .env.example          # copy to .env and add GROQ_API_KEY
 │   ├── chinook.db            # sample store data (read by the agents)

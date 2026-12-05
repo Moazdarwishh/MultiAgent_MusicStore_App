@@ -1,0 +1,21 @@
+# Files Docker must NOT copy into the image (like .gitignore, but for
+# "COPY . ." in the Dockerfile).
+
+# Secrets: the host provides these as environment variables instead.
+.env
+.env.*
+!.env.example
+
+# Your local Python install: the image installs its own packages.
+.venv/
+__pycache__/
+*.pyc
+
+# Saved conversations: private, and each server starts its own.
+memory.db
+memory.db-*
+
+# Not needed inside the image.
+Dockerfile
+.dockerignore
+.DS_Store
