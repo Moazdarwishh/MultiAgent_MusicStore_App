@@ -160,7 +160,8 @@ starts and is never copied into the image (see `backend/.dockerignore`).
 │
 ├── backend/
 │   ├── Dockerfile            # production image (used by Render)
-│   ├── requirements.txt
+│   ├── requirements.in       # packages we use directly (edit this one)
+│   ├── requirements.txt      # exact versions of everything (generated, installed by setup.sh/Docker)
 │   ├── .env.example          # copy to .env and add GROQ_API_KEY
 │   ├── chinook.db            # sample store data (read by the agents)
 │   ├── memory.db             # saved conversations + preferences (created on start, not in git)
