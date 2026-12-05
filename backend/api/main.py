@@ -6,21 +6,48 @@ Then open http://localhost:8000/docs to try the endpoints.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
+from database.memory_db import delete_older_than
 from database.setup_db import initialize_database
 from graph.workflow import get_workflow
-from utils.config import FRONTEND_ORIGINS, MEMORY_DB_PATH, has_api_key
+from utils.config import FRONTEND_ORIGINS, MEMORY_DB_PATH, MEMORY_RETENTION_DAYS, has_api_key
 
 from .rate_limit import limiter, rate_limit_exceeded
 from .routes import router
 
 log = logging.getLogger("uvicorn.error")  # shows up alongside Uvicorn's own messages
+
+
+CLEANUP_EVERY_SECONDS = 24 * 60 * 60   # once a day
+
+
+def _clean_up_old_memory() -> None:
+    """Delete conversations and preferences older than MEMORY_RETENTION_DAYS."""
+    try:
+        conversations, entries = delete_older_than(MEMORY_RETENTION_DAYS)
+        log.info(
+            "Memory clean-up: deleted %d conversation(s) and %d saved preference/explored "
+            "entries unused for %d days",
+            conversations, entries, MEMORY_RETENTION_DAYS,
+        )
+    except Exception:
+        log.exception("Memory clean-up failed")   # try again tomorrow; don't stop the server
+
+
+async def _clean_up_daily() -> None:
+    """Runs in the background for as long as the server is up."""
+    while True:
+        # to_thread: the clean-up uses blocking SQLite calls, so run it on a
+        # worker thread instead of holding up requests.
+        await asyncio.to_thread(_clean_up_old_memory)
+        await asyncio.sleep(CLEANUP_EVERY_SECONDS)
 
 
 @asynccontextmanager
@@ -34,9 +61,20 @@ async def lifespan(app: FastAPI):
     if not has_api_key():
         log.warning("GROQ_API_KEY is not set: chat requests will fail until it is added to .env")
 
+    # Delete old conversations now and then once a day, in the background.
+    cleanup = None
+    if MEMORY_RETENTION_DAYS > 0:
+        cleanup = asyncio.create_task(_clean_up_daily())
+    else:
+        log.info("Memory clean-up is off (MEMORY_RETENTION_DAYS=0): conversations are kept forever")
+
     yield  # the server runs here, handling requests
 
-    # Code after yield runs once when the server shuts down (nothing to clean up yet).
+    # Code after yield runs once when the server shuts down: stop the clean-up loop.
+    if cleanup:
+        cleanup.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup
 
 
 app = FastAPI(

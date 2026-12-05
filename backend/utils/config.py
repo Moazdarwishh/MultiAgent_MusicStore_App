@@ -40,6 +40,9 @@ DB_FILENAME = "chinook.db"
 DB_PATH = _env("DB_PATH", os.path.join(BASE_DIR, DB_FILENAME))
 # Where conversations and preferences are saved, so a restart keeps them.
 MEMORY_DB_PATH = _env("MEMORY_DB_PATH", os.path.join(BASE_DIR, "memory.db"))
+# Conversations and saved preferences unused for this many days are deleted
+# (checked at startup and once a day). 0 keeps everything forever.
+MEMORY_RETENTION_DAYS = _env_int("MEMORY_RETENTION_DAYS", 7)
 CHINOOK_SQL_URL = _env(
     "CHINOOK_SQL_URL",
     "https://raw.githubusercontent.com/lerocha/chinook-database/master/"

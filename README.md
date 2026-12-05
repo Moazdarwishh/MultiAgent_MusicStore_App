@@ -237,6 +237,7 @@ LLM_TEMPERATURE=0
 FRONTEND_ORIGIN=http://localhost:3000  # pages allowed to call the API (CORS), comma-separated
 DB_PATH=/data/chinook.db             # store the database elsewhere
 MEMORY_DB_PATH=/data/memory.db       # where conversations are saved
+MEMORY_RETENTION_DAYS=7              # delete chats unused for 7 days (0 = keep)
 MUSIC_MAX_ROWS=50                    # show more catalog results
 SAMPLE_QUESTIONS=First question||Second question
 ```
@@ -295,13 +296,17 @@ holds the store's sample data.
 
 | What | Where in memory.db | Kept until |
 |---|---|---|
-| Conversation state: messages, verification, parked questions | LangGraph's `SqliteSaver` tables (`checkpoints`, `writes`) | **New session** |
-| Preferences of a verified customer | `memory` table, key `customer:<id>` | Always (shared by all their sessions) |
+| Conversation state: messages, verification, parked questions | LangGraph's `SqliteSaver` tables (`checkpoints`, `writes`) | **New session**, or 7 days without use |
+| Preferences of a verified customer | `memory` table, key `customer:<id>` | 7 days without changes (shared by all their sessions) |
 | Preferences stated before verifying | `memory` table, key `session:<thread_id>` | Verifying (moved onto the customer) or **New session** |
 | Recently explored artist/genre | `memory` table, namespace `explored` | **New session** |
 
 So a backend restart forgets nothing. The browser's copy of the messages
 (localStorage) and the backend's saved state stay in step.
+
+Old data is deleted automatically: at startup and once a day, anything unused
+for `MEMORY_RETENTION_DAYS` days (default 7) is removed, so a public demo
+doesn't keep visitors' chats forever. Set it to `0` to keep everything.
 
 - **To wipe all memory:** stop the backend and delete `memory.db` (and any
   `memory.db-wal` / `memory.db-shm` next to it).
