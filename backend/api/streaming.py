@@ -8,7 +8,7 @@ a blank line. Every event has a "type":
           once the supervisor has chosen a route and the full path is known)
   step    one step finished
   answer  the final reply, same fields as POST /api/chat
-  error   something failed; "detail" says what
+  error   something failed; "detail" is a short message safe to show users
 
 The frontend fills its progress bar from these: done steps / planned steps.
 """
@@ -31,6 +31,14 @@ from graph.workflow import (
 from .schemas import ChatResponse
 
 log = logging.getLogger("uvicorn.error")
+
+# What the browser sees when a turn fails. The real error goes only to the
+# server log (log.exception below): it can contain internal details (file
+# paths, library names, parts of the Groq API reply) that visitors shouldn't see.
+ANSWER_FAILED = (
+    "Sorry, the assistant couldn't answer just now. It may be busy; "
+    "please try again in a moment."
+)
 
 # Words the user sees for each step. invoice_gate is left out: it is only a
 # branch point in the graph and does no work.
@@ -115,9 +123,9 @@ def stream_turn(message: str, thread_id: str) -> Iterator[str]:
                     route = update.get("route") or "unclear"
                     full = ["ingest", "supervisor"] + _path_after_supervisor(route, verified)
                     yield _sse({**_plan_event(full), "route": route})
-    except Exception as exc:
+    except Exception:
         log.exception("Streaming chat failed for thread %s", thread_id)
-        yield _sse({"type": "error", "detail": f"The assistant failed to answer: {exc}"})
+        yield _sse({"type": "error", "detail": ANSWER_FAILED})
         return
 
     final_state = get_session_state(thread_id) or {}

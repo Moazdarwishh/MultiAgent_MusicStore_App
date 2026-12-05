@@ -25,7 +25,15 @@ export class ApiError extends Error {
   }
 }
 
-const UNREACHABLE = `Can't reach the server at ${API_URL}. Is the backend running?`;
+// True under `npm run dev`, false in the built site visitors use. Next fills
+// this in when it builds the page, so it costs nothing in the browser.
+export const IS_DEV = process.env.NODE_ENV === "development";
+
+// Developers get the address to check; visitors get a plain explanation
+// (the free server sleeps when idle and takes a moment to wake up).
+const UNREACHABLE = IS_DEV
+  ? `Can't reach the server at ${API_URL}. Is the backend running?`
+  : "Can't reach the server right now. It may be waking up, so please try again in a minute.";
 
 /** Pull a readable message out of a FastAPI error response. */
 async function errorMessage(res: Response): Promise<string> {

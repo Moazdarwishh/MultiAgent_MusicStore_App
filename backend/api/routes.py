@@ -31,7 +31,7 @@ from .schemas import (
     SamplesResponse,
     SessionInfo,
 )
-from .streaming import stream_turn, to_chat_response
+from .streaming import ANSWER_FAILED, stream_turn, to_chat_response
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api")
@@ -42,10 +42,10 @@ def chat(req: ChatRequest) -> ChatResponse:
     """Send one message and get the assistant's reply."""
     try:
         result = run_turn(req.message, req.thread_id)
-    except Exception as exc:
-        # Log the full error for you; send the browser a short, readable one.
+    except Exception:
+        # Log the full error for you; send the browser a short, generic one.
         log.exception("Chat failed for thread %s", req.thread_id)
-        raise HTTPException(status_code=502, detail=f"The assistant failed to answer: {exc}")
+        raise HTTPException(status_code=502, detail=ANSWER_FAILED)
 
     return to_chat_response(result)
 

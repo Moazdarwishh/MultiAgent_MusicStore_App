@@ -4,12 +4,15 @@ Phone matching compares digits only, so country codes and formatting don't matte
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
 from database.db import run_query
 from utils.config import PHONE_MIN_DIGITS, PHONE_SUFFIX_MATCH, run_structured_with_retry
+
+log = logging.getLogger("uvicorn.error")
 
 class CustomerIdentifiers(BaseModel):
     customer_id: Optional[int] = Field(
@@ -45,8 +48,8 @@ def extract_identifiers(text: str) -> CustomerIdentifiers:
         )
         if result is not None:
             return result
-    except Exception as exc:
-        print(f"[verifier] extraction failed: {exc}")
+    except Exception:
+        log.exception("Verifier: extracting identifiers failed")
     return CustomerIdentifiers()
 
 def _digits_only(value: str) -> str:
