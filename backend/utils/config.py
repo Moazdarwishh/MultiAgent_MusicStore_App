@@ -60,6 +60,13 @@ PHONE_SUFFIX_MATCH = _env_int("PHONE_SUFFIX_MATCH", 8)
 # runs on another address or port.
 FRONTEND_ORIGIN = _env("FRONTEND_ORIGIN", "http://localhost:3000")
 
+# Rate limits for the chat endpoints (see api/rate_limit.py). Each message
+# makes several Groq calls, so these protect your Groq quota on a public demo.
+# A visitor is recognised by their IP address. Set any of them to 0 to turn it off.
+RATE_LIMIT_PER_MINUTE = _env_int("RATE_LIMIT_PER_MINUTE", 10)        # per visitor
+RATE_LIMIT_PER_DAY = _env_int("RATE_LIMIT_PER_DAY", 100)             # per visitor
+RATE_LIMIT_TOTAL_PER_DAY = _env_int("RATE_LIMIT_TOTAL_PER_DAY", 1000) # all visitors together
+
 _DEFAULT_SAMPLES = [
     "My phone number is +55 (12) 3923-5555. How much was my most recent "
     "purchase? What albums do you have by the Rolling Stones?",

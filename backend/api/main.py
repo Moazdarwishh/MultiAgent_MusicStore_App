@@ -11,11 +11,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
 
 from database.setup_db import initialize_database
 from graph.workflow import get_workflow
 from utils.config import FRONTEND_ORIGIN, MEMORY_DB_PATH, has_api_key
 
+from .rate_limit import limiter, rate_limit_exceeded
 from .routes import router
 
 log = logging.getLogger("uvicorn.error")  # shows up alongside Uvicorn's own messages
@@ -46,6 +48,11 @@ app = FastAPI(
 # Browsers block a page on one port (the Next.js frontend, 3000) from calling
 # another port (this API, 8000) unless the API allows it. This allows it.
 # The address comes from FRONTEND_ORIGIN in .env (default http://localhost:3000).
+# Rate limiting (see api/rate_limit.py): slowapi finds the limiter on
+# app.state, and our handler turns "limit reached" into a friendly 429.
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN],

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from agents.memory_agent import (
@@ -23,6 +23,7 @@ from agents.memory_agent import (
 from graph.workflow import get_session_state, get_workflow, run_turn
 from utils.config import SAMPLE_QUESTIONS
 
+from .rate_limit import chat_rate_limit
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -38,7 +39,8 @@ router = APIRouter(prefix="/api")
 
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(req: ChatRequest) -> ChatResponse:
+@chat_rate_limit
+def chat(request: Request, req: ChatRequest) -> ChatResponse:
     """Send one message and get the assistant's reply."""
     try:
         result = run_turn(req.message, req.thread_id)
@@ -51,7 +53,8 @@ def chat(req: ChatRequest) -> ChatResponse:
 
 
 @router.post("/chat/stream")
-def chat_stream(req: ChatRequest) -> StreamingResponse:
+@chat_rate_limit
+def chat_stream(request: Request, req: ChatRequest) -> StreamingResponse:
     """Like /chat, but streams progress events while the agents work.
 
     Returns Server-Sent Events: plan, step, then answer (or error).
