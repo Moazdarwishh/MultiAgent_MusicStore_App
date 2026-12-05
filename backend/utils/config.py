@@ -56,9 +56,14 @@ INVOICE_PRICE_LIMIT = _env_int("INVOICE_PRICE_LIMIT", 20)
 PHONE_MIN_DIGITS = _env_int("PHONE_MIN_DIGITS", 6)
 PHONE_SUFFIX_MATCH = _env_int("PHONE_SUFFIX_MATCH", 8)
 
-# The web page allowed to call this API (CORS). Change it if the frontend
-# runs on another address or port.
-FRONTEND_ORIGIN = _env("FRONTEND_ORIGIN", "http://localhost:3000")
+# The web pages allowed to call this API (CORS): one address, or several
+# separated by commas, e.g. "https://my-app.vercel.app,http://localhost:3000".
+# Spaces and a trailing "/" are removed: browsers send the origin without a
+# slash, so "https://my-app.vercel.app/" would never match.
+def _origins(value: str) -> list[str]:
+    return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+
+FRONTEND_ORIGINS = _origins(_env("FRONTEND_ORIGIN", "http://localhost:3000"))
 
 # Rate limits for the chat endpoints (see api/rate_limit.py). Each message
 # makes several Groq calls, so these protect your Groq quota on a public demo.

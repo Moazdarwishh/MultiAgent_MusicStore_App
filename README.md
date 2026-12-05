@@ -102,7 +102,7 @@ Start both servers:
 
 Open **http://localhost:3000** and press `Ctrl+C` to stop both servers. Use
 `localhost`, not your network IP: the backend only accepts requests from the
-address in `FRONTEND_ORIGIN`.
+addresses in `FRONTEND_ORIGIN`.
 
 <details>
 <summary>Running the two servers by hand (two terminals)</summary>
@@ -212,7 +212,7 @@ Every setting lives in `backend/utils/config.py`. Each one is read from
 LLM_MODEL=openai/gpt-oss-120b        # main Groq model
 LLM_FALLBACK_MODEL=openai/gpt-oss-20b
 LLM_TEMPERATURE=0
-FRONTEND_ORIGIN=http://localhost:3000  # page allowed to call the API (CORS)
+FRONTEND_ORIGIN=http://localhost:3000  # pages allowed to call the API (CORS), comma-separated
 DB_PATH=/data/chinook.db             # store the database elsewhere
 MEMORY_DB_PATH=/data/memory.db       # where conversations are saved
 MUSIC_MAX_ROWS=50                    # show more catalog results

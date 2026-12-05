@@ -15,7 +15,7 @@ from slowapi.errors import RateLimitExceeded
 
 from database.setup_db import initialize_database
 from graph.workflow import get_workflow
-from utils.config import FRONTEND_ORIGIN, MEMORY_DB_PATH, has_api_key
+from utils.config import FRONTEND_ORIGINS, MEMORY_DB_PATH, has_api_key
 
 from .rate_limit import limiter, rate_limit_exceeded
 from .routes import router
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     get_workflow()                    # builds the LangGraph workflow and caches it
     log.info("Database ready at %s", db_path)
     log.info("Agent workflow ready; memory saved in %s", MEMORY_DB_PATH)
+    log.info("Accepting requests from: %s", ", ".join(FRONTEND_ORIGINS))
     if not has_api_key():
         log.warning("GROQ_API_KEY is not set: chat requests will fail until it is added to .env")
 
@@ -45,17 +46,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Browsers block a page on one port (the Next.js frontend, 3000) from calling
-# another port (this API, 8000) unless the API allows it. This allows it.
-# The address comes from FRONTEND_ORIGIN in .env (default http://localhost:3000).
 # Rate limiting (see api/rate_limit.py): slowapi finds the limiter on
 # app.state, and our handler turns "limit reached" into a friendly 429.
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded)
 
+# Browsers block a page on one address (the Next.js frontend) from calling
+# another (this API) unless the API allows it. This allows the addresses in
+# FRONTEND_ORIGIN (.env), comma-separated; default http://localhost:3000.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN],
+    allow_origins=FRONTEND_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
