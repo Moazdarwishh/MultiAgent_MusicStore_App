@@ -328,6 +328,20 @@ function Header({ menu }: { menu?: React.ReactNode }) {
           <ThemeToggle />
         </div>
       </div>
+      <DemoNotice />
     </header>
+  );
+}
+
+/**
+ * A thin line under the title telling visitors this is a demo, so nobody
+ * types real personal details, and showing them how to try the account features.
+ */
+function DemoNotice() {
+  return (
+    <p className="border-t bg-muted/40 px-4 py-1.5 text-center text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">Demo</span> on fictional sample data. To see
+      purchases, verify with any customer ID from 1 to 59.
+    </p>
   );
 }
