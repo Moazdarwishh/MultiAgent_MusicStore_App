@@ -1,3 +1,3 @@
 # Tell GitHub not to count the notebook in the repository's language bar;
 # it is the earlier prototype, and the app itself is Python and TypeScript.
-notebooks/*.ipynb linguist-documentation
+notebooks/*.ipynb linguist-detectable=false linguist-documentation
