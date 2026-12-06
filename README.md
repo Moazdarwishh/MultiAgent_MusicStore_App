@@ -10,8 +10,8 @@ supervisor agent routes each question to the right specialist.
 ![Chat interface](docs/screenshots/chat.png)
 
 <p>
-  <img src="docs/screenshots/answer-details.png" alt="How I answered panel" width="64%">
-  <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="30%">
+  <img src="docs/screenshots/answer-details.png" alt="How I answered panel" width="64%" align="top">
+  <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="30%" align="top">
 </p>
 
 ## Try it
