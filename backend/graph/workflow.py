@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
 
 from agents.invoice_agent import run_invoice_agent
+from database.db import run_query
 from database.memory_db import get_checkpointer
 from agents.memory_agent import (
     customer_key,
@@ -27,6 +28,28 @@ from agents.supervisor import classify_route
 from agents.verifier import verify_customer
 from graph.state import SupportState
 from utils.config import get_llm
+
+@lru_cache(maxsize=1)
+def _customer_id_range() -> tuple[int, int]:
+    """Lowest and highest customer ID in the database (1 and 59 in Chinook).
+    Read once, so the hint below stays right if the sample data changes."""
+    row = run_query("SELECT MIN(CustomerId) AS lo, MAX(CustomerId) AS hi FROM Customer")[0]
+    return row["lo"], row["hi"]
+
+
+def _verification_failed_message() -> str:
+    """Shown whenever the user gave an ID, email or phone that matches nobody.
+
+    It doesn't say which detail was wrong: "that email isn't a customer" would
+    let anyone test which emails belong to customers (account enumeration).
+    """
+    lo, hi = _customer_id_range()
+    return (
+        "I couldn't find an account matching those details. Please check your "
+        "**Customer ID**, the **email** on your account, or your **phone number** "
+        f"and try again. In this demo, customer IDs run from {lo} to {hi}."
+    )
+
 
 def _last_user_text(state: SupportState) -> str:
     for msg in reversed(state.get("messages", [])):
@@ -160,12 +183,7 @@ def verify_request_node(state: SupportState) -> dict:
     parked = state.get("invoice_question") or _last_user_text(state)
     parked_music = state.get("music_question", "") if state.get("route") == "both" else ""
     if state.get("verification_failed"):
-        message = (
-            "I couldn't match the details you provided to an account. "
-            "To access your purchase information, please share one of the "
-            "following so I can verify you: your **Customer ID**, the **email** "
-            "on your account, or your **phone number**."
-        )
+        message = _verification_failed_message()
     else:
         message = (
             "To pull up your purchase and invoice information I first need to "
@@ -209,6 +227,12 @@ def clarify_node(state: SupportState) -> dict:
         )
         return {"clarify_answer": message}
 
+    # They tried to verify (e.g. "my id is 60") but nobody matched. Say so
+    # plainly instead of asking the LLM, which doesn't know the lookup failed
+    # and used to reply "Thanks for sharing your Customer ID".
+    if state.get("verification_failed"):
+        return {"clarify_answer": _verification_failed_message()}
+
     text = _last_user_text(state)
     memory = state.get("loaded_memory") or "(none saved yet)"
     try:
@@ -240,6 +264,16 @@ def compose_node(state: SupportState) -> dict:
 
     if state.get("clarify_answer"):
         segments.append((None, state["clarify_answer"]))
+
+    # A failed verification must never go unmentioned. The verify-request and
+    # clarify steps already explain it; on the music route ("my id is 60, any
+    # AC/DC albums?") nothing else would, so put the notice first.
+    if (
+        state.get("verification_failed")
+        and not state.get("needs_verification")
+        and not state.get("clarify_answer")
+    ):
+        segments.insert(0, ("🔒 Verification", _verification_failed_message()))
 
     if not segments:
         final = (

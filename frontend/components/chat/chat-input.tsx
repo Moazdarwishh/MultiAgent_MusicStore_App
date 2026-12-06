@@ -60,7 +60,9 @@ export function ChatInput({ onSend, disabled }: Props) {
           placeholder="Ask about music or your purchases…"
           maxLength={MAX_LENGTH}
           rows={1}
-          className="max-h-40 min-h-10 resize-none border-0 bg-transparent px-2 py-2 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+          // overflow-x-hidden: text wraps onto new lines, so the box never needs
+          // to scroll sideways. Safari showed an empty horizontal scrollbar here.
+          className="max-h-40 min-h-10 resize-none overflow-x-hidden border-0 bg-transparent px-2 py-2 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
         <Button
           type="submit"
