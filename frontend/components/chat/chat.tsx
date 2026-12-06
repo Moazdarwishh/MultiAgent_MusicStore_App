@@ -46,7 +46,8 @@ export function Chat() {
 }
 
 const FORGOTTEN_NOTICE =
-  "The assistant no longer remembers the messages above (its saved memory was cleared). " +
+  "The demo server restarted or was idle for a while, so the assistant no longer " +
+  "remembers the messages above. " +
   "Verify again to see your purchases, or start a new session.";
 
 /**
