@@ -10,7 +10,12 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from database.db import run_query
-from utils.config import PHONE_MIN_DIGITS, PHONE_SUFFIX_MATCH, run_structured_with_retry
+from utils.config import (
+    PHONE_MIN_DIGITS,
+    PHONE_SUFFIX_MATCH,
+    LLMBusyError,
+    run_structured_with_retry,
+)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -48,6 +53,8 @@ def extract_identifiers(text: str) -> CustomerIdentifiers:
         )
         if result is not None:
             return result
+    except LLMBusyError:
+        raise  # every model is rate limited: the visitor sees "the demo is busy"
     except Exception:
         log.exception("Verifier: extracting identifiers failed")
     return CustomerIdentifiers()

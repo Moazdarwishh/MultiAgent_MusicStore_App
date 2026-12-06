@@ -5,7 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from utils.config import run_structured_with_retry
+from utils.config import LLMBusyError, run_structured_with_retry
 
 Route = Literal["music", "invoice", "both", "unclear"]
 
@@ -66,6 +66,10 @@ def classify_route(question: str) -> RoutingDecision:
         )
         if result is not None:
             return result
+    except LLMBusyError:
+        # Every model is at its rate limit: stop here so the visitor sees
+        # "the demo is busy" instead of a made-up fallback answer.
+        raise
     except Exception:
         pass
     return RoutingDecision(

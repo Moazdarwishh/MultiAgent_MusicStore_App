@@ -1,12 +1,15 @@
 """App settings, read from the environment with sensible defaults."""
 from __future__ import annotations
 
+import logging
 import os
 from functools import lru_cache
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+log = logging.getLogger("uvicorn.error")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -30,11 +33,18 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 LLM_MODEL = _env("LLM_MODEL", "openai/gpt-oss-120b")
 LLM_TEMPERATURE = _env_float("LLM_TEMPERATURE", 0.7)
 
-# Groq sometimes rejects a tool call ("failed_generation"). Retry with a small
-# temperature bump, then fall back to a more reliable model.
+# The fallback model is used when the main one fails:
+# - Groq sometimes rejects a tool call ("failed_generation"): retry the main
+#   model with a small temperature bump, then try the fallback model.
+# - The main model hit Groq's rate limit (each model has its own limits) or
+#   Groq is unreachable: switch to the fallback model straight away.
 LLM_FALLBACK_MODEL = _env("LLM_FALLBACK_MODEL", "openai/gpt-oss-20b")
 LLM_MAX_RETRIES = _env_int("LLM_MAX_RETRIES", 2)
 LLM_RETRY_TEMPERATURE = _env_float("LLM_RETRY_TEMPERATURE", 0.4)
+# How often Groq's own client retries a failed request before giving up.
+# On a rate limit it waits (up to 60 seconds) before each retry, so it is off
+# by default: switching to the fallback model answers the visitor sooner.
+LLM_HTTP_RETRIES = _env_int("LLM_HTTP_RETRIES", 0)
 
 DB_FILENAME = "chinook.db"
 DB_PATH = _env("DB_PATH", os.path.join(BASE_DIR, DB_FILENAME))
@@ -101,13 +111,23 @@ def _build_llm(model: str, temperature: float):
 
     if not GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY is not set. Add it to your .env file.")
-    return ChatGroq(model=model, temperature=temperature, api_key=GROQ_API_KEY)
+    return ChatGroq(
+        model=model,
+        temperature=temperature,
+        api_key=GROQ_API_KEY,
+        max_retries=LLM_HTTP_RETRIES,
+    )
 
 def get_llm(model: str | None = None, temperature: float | None = None):
     return _build_llm(
         model or LLM_MODEL,
         LLM_TEMPERATURE if temperature is None else temperature,
     )
+
+class LLMBusyError(RuntimeError):
+    """Every model we tried is at its Groq rate limit. The API turns this into
+    a "demo is busy" message instead of the general error."""
+
 
 def _is_toolcall_failure(exc: Exception) -> bool:
     s = str(exc).lower()
@@ -118,49 +138,88 @@ def _is_toolcall_failure(exc: Exception) -> bool:
         or "tool call validation failed" in s
     )
 
-def run_agent_with_retry(build_agent, messages):
-    """Run a ReAct agent, retrying past Groq's flaky tool-call errors.
+def _is_rate_limit(exc: Exception) -> bool:
+    """Groq answered 429: too many requests or tokens for this model."""
+    from groq import RateLimitError
 
-    build_agent(model, temperature) returns a compiled agent. Try the primary
-    model, retry with a temperature bump, then fall back to LLM_FALLBACK_MODEL.
-    Non-tool-call errors are raised right away.
-    """
-    last_exc: Exception | None = None
-    for model, temperature in _retry_attempts():
-        try:
-            return build_agent(model, temperature).invoke({"messages": messages})
-        except Exception as exc:
-            last_exc = exc
-            if not _is_toolcall_failure(exc):
-                raise
-    assert last_exc is not None
-    raise last_exc
+    s = str(exc).lower()
+    return isinstance(exc, RateLimitError) or "rate_limit_exceeded" in s or "error code: 429" in s
 
-def _retry_attempts() -> list[tuple[str, float]]:
-    attempts = [(LLM_MODEL, 0.0)]
+def _is_unavailable(exc: Exception) -> bool:
+    """Groq couldn't be reached, timed out, or had a server error (5xx)."""
+    from groq import APIConnectionError, InternalServerError
+
+    return isinstance(exc, (APIConnectionError, InternalServerError))
+
+def _retry_attempts() -> list[tuple[str, float | None]]:
+    attempts: list[tuple[str, float | None]] = [(LLM_MODEL, 0.0)]
     attempts += [(LLM_MODEL, LLM_RETRY_TEMPERATURE)] * max(0, LLM_MAX_RETRIES)
     if LLM_FALLBACK_MODEL and LLM_FALLBACK_MODEL != LLM_MODEL:
         attempts.append((LLM_FALLBACK_MODEL, 0.0))
     return attempts
 
-def run_structured_with_retry(schema, messages):
-    """Run a structured-output call, retrying past Groq's flaky tool calls.
+def _with_fallback(call, attempts: list[tuple[str, float | None]]):
+    """Run call(model, temperature) through the attempts until one succeeds.
 
-    Treats both an exception and a None result as a failure, retries with a
-    temperature bump, then falls back to LLM_FALLBACK_MODEL. Returns None only if
-    every attempt fails, so callers can keep their own fallback handling.
+    - A result of None counts as a failure: try the next attempt.
+    - A failed tool call: try the next attempt (same model, then fallback).
+    - A rate limit or an unreachable Groq: skip the rest of this model's
+      attempts and go straight to the next model.
+    - Any other error is raised right away.
+    If the last error was a rate limit, raises LLMBusyError.
     """
     last_exc: Exception | None = None
-    for model, temperature in _retry_attempts():
+    i = 0
+    while i < len(attempts):
+        model, temperature = attempts[i]
+        i += 1
         try:
-            llm = get_llm(model=model, temperature=temperature).with_structured_output(schema)
-            result = llm.invoke(messages)
+            result = call(model, temperature)
             if result is not None:
                 return result
         except Exception as exc:
             last_exc = exc
-            if not _is_toolcall_failure(exc):
+            if _is_rate_limit(exc) or _is_unavailable(exc):
+                reason = "Rate limited" if _is_rate_limit(exc) else "Groq unavailable"
+                while i < len(attempts) and attempts[i][0] == model:
+                    i += 1
+                if i < len(attempts):
+                    log.warning("%s on %s, switching to %s", reason, model, attempts[i][0])
+                else:
+                    log.warning("%s on %s, no model left to try", reason, model)
+            elif not _is_toolcall_failure(exc):
                 raise
     if last_exc is not None:
+        if _is_rate_limit(last_exc):
+            raise LLMBusyError("All models are at their Groq rate limit") from last_exc
         raise last_exc
     return None
+
+def run_agent_with_retry(build_agent, messages):
+    """Run a ReAct agent. build_agent(model, temperature) returns a compiled
+    agent. See _with_fallback for how failures are retried."""
+    return _with_fallback(
+        lambda model, temperature: build_agent(model, temperature).invoke({"messages": messages}),
+        _retry_attempts(),
+    )
+
+def run_structured_with_retry(schema, messages):
+    """Run a structured-output call. Returns None only if every attempt gave
+    no result, so callers can keep their own fallback handling."""
+    return _with_fallback(
+        lambda model, temperature: get_llm(model=model, temperature=temperature)
+        .with_structured_output(schema)
+        .invoke(messages),
+        _retry_attempts(),
+    )
+
+def invoke_llm(messages):
+    """A plain LLM call (no tools) that switches to the fallback model on a
+    rate limit. Uses the usual temperature (LLM_TEMPERATURE)."""
+    attempts: list[tuple[str, float | None]] = [(LLM_MODEL, None)]
+    if LLM_FALLBACK_MODEL and LLM_FALLBACK_MODEL != LLM_MODEL:
+        attempts.append((LLM_FALLBACK_MODEL, None))
+    return _with_fallback(
+        lambda model, temperature: get_llm(model=model, temperature=temperature).invoke(messages),
+        attempts,
+    )

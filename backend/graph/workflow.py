@@ -27,7 +27,7 @@ from agents.music_agent import run_music_agent
 from agents.supervisor import classify_route
 from agents.verifier import verify_customer
 from graph.state import SupportState
-from utils.config import get_llm
+from utils.config import LLMBusyError, invoke_llm
 
 @lru_cache(maxsize=1)
 def _customer_id_range() -> tuple[int, int]:
@@ -236,13 +236,15 @@ def clarify_node(state: SupportState) -> dict:
     text = _last_user_text(state)
     memory = state.get("loaded_memory") or "(none saved yet)"
     try:
-        reply = get_llm().invoke(
+        reply = invoke_llm(
             [
                 ("system", _GENERAL_SYSTEM),
                 ("human", f"Saved preferences: {memory}\n\nUser message: {text}"),
             ]
         )
         message = reply.content
+    except LLMBusyError:
+        raise  # every model is rate limited: the visitor sees "the demo is busy"
     except Exception:
         message = (
             "I'm here to help with our music catalog (artists, albums, songs, "

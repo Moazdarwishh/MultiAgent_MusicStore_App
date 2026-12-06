@@ -21,7 +21,7 @@ from agents.memory_agent import (
     session_key,
 )
 from graph.workflow import get_session_state, get_workflow, run_turn
-from utils.config import SAMPLE_QUESTIONS
+from utils.config import SAMPLE_QUESTIONS, LLMBusyError
 
 from .rate_limit import chat_rate_limit
 from .schemas import (
@@ -32,7 +32,7 @@ from .schemas import (
     SamplesResponse,
     SessionInfo,
 )
-from .streaming import ANSWER_FAILED, stream_turn, to_chat_response
+from .streaming import ANSWER_FAILED, DEMO_BUSY, stream_turn, to_chat_response
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api")
@@ -44,6 +44,9 @@ def chat(request: Request, req: ChatRequest) -> ChatResponse:
     """Send one message and get the assistant's reply."""
     try:
         result = run_turn(req.message, req.thread_id)
+    except LLMBusyError:
+        log.warning("All models rate limited for thread %s", req.thread_id)
+        raise HTTPException(status_code=503, detail=DEMO_BUSY)
     except Exception:
         # Log the full error for you; send the browser a short, generic one.
         log.exception("Chat failed for thread %s", req.thread_id)

@@ -106,6 +106,9 @@ Production settings on the backend:
   restart.
 - **Errors.** Visitors see a short, generic message; details are written to the
   server logs.
+- **Model fallback.** When the main model reaches Groq's rate limit, requests
+  switch to the smaller `gpt-oss-20b`, which has its own quota. If both are
+  limited, visitors are told the demo is at its usage limit.
 
 ## Architecture
 
@@ -261,7 +264,7 @@ All backend settings are in `backend/utils/config.py`. Each is read from
 
 ```bash
 LLM_MODEL=openai/gpt-oss-120b          # main Groq model
-LLM_FALLBACK_MODEL=openai/gpt-oss-20b
+LLM_FALLBACK_MODEL=openai/gpt-oss-20b    # used on rate limits and failed tool calls
 LLM_TEMPERATURE=0
 FRONTEND_ORIGIN=http://localhost:3000  # allowed origins (CORS), comma-separated
 RATE_LIMIT_PER_MINUTE=10               # per visitor IP

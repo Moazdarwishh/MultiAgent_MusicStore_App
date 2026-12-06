@@ -27,6 +27,7 @@ from graph.workflow import (
     route_after_music,
     route_after_supervisor,
 )
+from utils.config import LLMBusyError
 
 from .schemas import ChatResponse
 
@@ -38,6 +39,12 @@ log = logging.getLogger("uvicorn.error")
 ANSWER_FAILED = (
     "Sorry, the assistant couldn't answer just now. It may be busy; "
     "please try again in a moment."
+)
+
+# When both Groq models are at their free-tier limits (see LLMBusyError).
+DEMO_BUSY = (
+    "The demo has reached its free AI usage limit for now. "
+    "Please try again in a few minutes."
 )
 
 # Words the user sees for each step. invoice_gate is left out: it is only a
@@ -123,6 +130,10 @@ def stream_turn(message: str, thread_id: str) -> Iterator[str]:
                     route = update.get("route") or "unclear"
                     full = ["ingest", "supervisor"] + _path_after_supervisor(route, verified)
                     yield _sse({**_plan_event(full), "route": route})
+    except LLMBusyError:
+        log.warning("All models rate limited for thread %s", thread_id)
+        yield _sse({"type": "error", "detail": DEMO_BUSY})
+        return
     except Exception:
         log.exception("Streaming chat failed for thread %s", thread_id)
         yield _sse({"type": "error", "detail": ANSWER_FAILED})

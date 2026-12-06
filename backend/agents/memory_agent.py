@@ -14,7 +14,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from database import memory_db
-from utils.config import run_structured_with_retry
+from utils.config import LLMBusyError, run_structured_with_retry
 
 PREFS = "preferences"   # namespaces in the memory table
 EXPLORED = "explored"
@@ -125,6 +125,8 @@ def update_memory_from_text(key: str, text: str) -> dict:
         prefs = run_structured_with_retry(
             ExtractedPreferences, [("system", _PREF_SYSTEM), ("human", text)]
         )
+    except LLMBusyError:
+        raise  # every model is rate limited: the visitor sees "the demo is busy"
     except Exception:
         return mem
     if prefs is None:
